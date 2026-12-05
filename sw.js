@@ -1,5 +1,5 @@
 // Service worker: keeps the app shell and map assets available offline.
-const APP = 'wildspot-app-v2';
+const APP = 'wildspot-app-v3';
 const TILES = 'wildspot-tiles-v1'; // shared with app.js
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'shared.js', 'i18n.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

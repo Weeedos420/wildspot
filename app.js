@@ -38,6 +38,7 @@ const CHIPS = [
   { id: 'camps', label: '⛺ Campeggi', cats: ['camp_free', 'camp', 'caravan'] },
   { id: 'free', label: 'Gratis', mod: true },
   { id: 'gems', label: '💎 Hidden gems', cats: ['viewpoint', 'waterfall', 'hotspring', 'beach', 'cave', 'attraction'] },
+  { id: 'top', label: '🏆 Solo i più noti', mod: true },
   { id: 'water', label: '💧 Acqua', cats: ['water'] },
   { id: 'toilets', label: '🚻 Toilette', cats: ['toilets'] },
   { id: 'shower', label: '🚿 Docce', cats: ['shower'] },
@@ -248,6 +249,8 @@ function visibleCats() {
   return set;
 }
 function passesMods(sp) {
+  if (S.user.get(sp.id)?.hidden) return false;
+  if (S.filters.has('top') && sp.pop === 0) return false; // pop is set on gems by the data build
   if (!CAMPS.has(sp.cat)) return true;
   if (S.filters.has('free') && sp.tags.fee !== 'no') return false;
   if (S.filters.has('dogs') && !['yes', 'leashed', 'outside'].includes(sp.tags.dog)) return false;
@@ -442,6 +445,7 @@ function spotHTML(sp) {
     <button class="btn primary block" data-act="save-review">Salva recensione</button>
   </div>
   <div class="coords"><span>${sp.lat.toFixed(5)}, ${sp.lon.toFixed(5)}</span><button data-act="copy">Copia</button>
+    <button data-act="hide">${u.hidden ? 'Mostra di nuovo sulla mappa' : '🙈 Nascondi questo spot'}</button>
     ${osm ? `<a href="https://www.openstreetmap.org/${osm}/${sp.id.slice(1)}" target="_blank" rel="noopener">Vedi su OpenStreetMap</a>` : ''}</div>`;
 }
 const starsHTML = n => `<div class="stars" id="stars">${[1, 2, 3, 4, 5].map(i => `<button data-act="star" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="${i} stelle">★</button>`).join('')}</div>`;
@@ -461,7 +465,7 @@ function openSpot(id) {
 }
 async function saveUser(sp, patch) {
   const u = { ...(S.user.get(sp.id) || {}), ...patch, id: sp.id, spot: { id: sp.id, lat: sp.lat, lon: sp.lon, cat: sp.cat, name: sp.name, tags: sp.tags }, ts: Date.now() };
-  if (!u.fav && !u.visited && !u.rating && !u.review && !u.photos?.length) { S.user.delete(sp.id); await db.del('user', sp.id); }
+  if (!u.fav && !u.visited && !u.hidden && !u.rating && !u.review && !u.photos?.length) { S.user.delete(sp.id); await db.del('user', sp.id); }
   else { S.user.set(sp.id, u); await db.put('user', u); }
   return u;
 }
@@ -547,6 +551,11 @@ const ACT = {
     $$('#stars button').forEach((b, i) => b.classList.toggle('on', i < S.ctx.rating));
   },
   'del-photo': el => { S.ctx.photos.splice(+el.dataset.i, 1); renderPhotos(); },
+  async hide() {
+    const u = await saveUser(S.ctx.sp, { hidden: !S.user.get(S.ctx.sp.id)?.hidden });
+    closeSheet(); render(); renderCurrentTab();
+    toast(u.hidden ? 'Spot nascosto · lo ritrovi in Salvati › Nascosti' : 'Spot di nuovo visibile');
+  },
   async fav(el) {
     const u = await saveUser(S.ctx.sp, { fav: !S.user.get(S.ctx.sp.id)?.fav });
     el.classList.toggle('on', !!u.fav); $('span', el).textContent = u.fav ? 'Salvato' : 'Salva';
@@ -638,7 +647,7 @@ function renderNear() {
 }
 function renderSaved() {
   $$('#saved-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.savedSeg));
-  const f = { fav: u => u.fav, visited: u => u.visited, reviewed: u => u.rating || u.review }[S.savedSeg];
+  const f = { fav: u => u.fav, visited: u => u.visited, reviewed: u => u.rating || u.review, hidden: u => u.hidden }[S.savedSeg];
   const list = [...S.user.values()].filter(f).sort((a, b) => b.ts - a.ts);
   releaseURLs('list');
   const o = S.pos;
@@ -647,8 +656,9 @@ function renderSaved() {
       return itemHTML({ id: sp.id, icon: c.emoji, color: c.color, title: sp.name || c.label,
         sub: u.rating ? `<span class="stars-s">${starsText(u.rating)}</span> ${esc(u.review || c.label)}` : spotSub(sp),
         right: o ? fmtDist(distance(o, sp)) : '', thumb: u.photos?.[0] && blobURL(u.photos[0], 'list') }); }).join('')
-    : emptyHTML({ fav: '❤️', visited: '✅', reviewed: '⭐' }[S.savedSeg],
-      { fav: 'Tocca <b>Salva</b> su un posto per ritrovarlo qui.', visited: 'Segna i posti dove sei stato con <b>Ci sono stato</b>.', reviewed: 'Le tue recensioni compariranno qui.' }[S.savedSeg]);
+    : emptyHTML({ fav: '❤️', visited: '✅', reviewed: '⭐', hidden: '🙈' }[S.savedSeg],
+      { fav: 'Tocca <b>Salva</b> su un posto per ritrovarlo qui.', visited: 'Segna i posti dove sei stato con <b>Ci sono stato</b>.', reviewed: 'Le tue recensioni compariranno qui.',
+        hidden: 'Gli spot che nascondi finiscono qui: aprili per rimetterli sulla mappa.' }[S.savedSeg]);
 }
 function renderMineList() {
   releaseURLs('list');
